@@ -18,6 +18,7 @@ export function sanitizeQaForFirestore(qaByTab = {}) {
                 plainExplanation: item.plainExplanation || "",
                 answer: item.answer || "",
                 citation: item.citation || "",
+                source: item.source || "local",
                 askedAt:
                     item.askedAt instanceof Date
                         ? item.askedAt.toISOString()
@@ -30,6 +31,7 @@ export function sanitizeQaForFirestore(qaByTab = {}) {
                         plainExplanation: f.plainExplanation || "",
                         answer: f.answer || "",
                         citation: f.citation || "",
+                        source: f.source || "local",
                         askedAt:
                             f.askedAt instanceof Date
                                 ? f.askedAt.toISOString()
@@ -41,16 +43,32 @@ export function sanitizeQaForFirestore(qaByTab = {}) {
 }
 
 function sanitizeSavedCharts(charts = []) {
-    return charts.map((c) => ({
-        id: c.id,
-        input: c.input,
-        lagnaName: c.lagnaName || "",
-        moonName: c.moonName || "",
-        nakshatraName: c.nakshatraName || "",
-        qaByTab: sanitizeQaForFirestore(c.qaByTab || {}),
-        createdAt: c.createdAt || new Date().toISOString(),
-        updatedAt: c.updatedAt || new Date().toISOString(),
-    }));
+    return charts.map((c) => {
+        if (c.type === "palm") {
+            return {
+                id: c.id,
+                type: "palm",
+                input: c.input || {},
+                thumbnailDataUrl: c.thumbnailDataUrl || "",
+                overviewMeta: c.overviewMeta || {},
+                domains: c.domains || {},
+                qaByTab: sanitizeQaForFirestore(c.qaByTab || {}),
+                createdAt: c.createdAt || new Date().toISOString(),
+                updatedAt: c.updatedAt || new Date().toISOString(),
+            };
+        }
+        return {
+            id: c.id,
+            type: "birth",
+            input: c.input,
+            lagnaName: c.lagnaName || "",
+            moonName: c.moonName || "",
+            nakshatraName: c.nakshatraName || "",
+            qaByTab: sanitizeQaForFirestore(c.qaByTab || {}),
+            createdAt: c.createdAt || new Date().toISOString(),
+            updatedAt: c.updatedAt || new Date().toISOString(),
+        };
+    });
 }
 
 export async function loadUserWorkspace(uid) {

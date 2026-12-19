@@ -205,6 +205,12 @@ export default function QaList({
 
                                 <p className="font-mono text-[10px] text-[#9A8556]">
                                     Ref: {item.citation}
+                                    {item.source === "gemini" && (
+                                        <span className="ml-2 inline-flex items-center gap-1 rounded border border-[#C9A45C]/35 bg-[#C9A45C]/10 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[#E6CB8E]">
+                                            <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+                                            Gemini AI
+                                        </span>
+                                    )}
                                 </p>
 
                                 {item.followUps && item.followUps.length > 0 && (

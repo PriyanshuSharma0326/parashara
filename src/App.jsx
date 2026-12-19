@@ -4,10 +4,13 @@ import { calculateVedicChart } from "@/engine/chart";
 import { DEFAULT_THEME_SETTINGS, applyThemeToDocument } from "@/constants/themes";
 import { auth, isFirebaseConfigured, onAuthStateChanged, signOut } from "@/lib/firebase";
 import { loadUserWorkspace, saveUserWorkspace } from "@/lib/storageService";
+import { checkServerBanStatus, readLocalBanFlag, setLocalBanFlag } from "@/lib/palmService";
 import AuthView from "@/components/AuthView";
 import IntakeView from "@/components/IntakeView";
 import GeneratingChartLoader from "@/components/GeneratingChartLoader";
 import DashboardView from "@/components/DashboardView";
+import PalmDashboardView from "@/components/PalmDashboardView";
+import BannedView from "@/components/BannedView";
 import SettingsView from "@/components/SettingsView";
 import SavedChartsView from "@/components/SavedChartsView";
 
@@ -16,6 +19,7 @@ const VIEW_PATHS = {
     intake: "/intake",
     generating: "/generating",
     dashboard: "/chart",
+    palm: "/palm",
     savedCharts: "/saved-charts",
     settings: "/settings",
 };
@@ -30,7 +34,7 @@ function getViewFromPath(pathname = "/") {
     return PATH_TO_VIEW[clean] || null;
 }
 
-function resolveAllowedView(requested, { isAuthenticated, isGuest, hasChart, hasPending }) {
+function resolveAllowedView(requested, { isAuthenticated, isGuest, hasChart, hasPalm, hasPending }) {
     if (!isAuthenticated && !isGuest) {
         return "auth";
     }
@@ -41,13 +45,16 @@ function resolveAllowedView(requested, { isAuthenticated, isGuest, hasChart, has
         return "auth";
     }
     if (requested === "savedCharts" && !isAuthenticated) {
-        return hasChart ? "dashboard" : "intake";
+        return hasChart ? "dashboard" : hasPalm ? "palm" : "intake";
     }
     if (requested === "dashboard" && !hasChart) {
         return "intake";
     }
+    if (requested === "palm" && !hasPalm) {
+        return "intake";
+    }
     if (requested === "generating" && !hasPending) {
-        return hasChart ? "dashboard" : "intake";
+        return hasChart ? "dashboard" : hasPalm ? "palm" : "intake";
     }
     if (!requested || !VIEW_PATHS[requested]) {
         return "intake";
@@ -67,10 +74,26 @@ function makeChartRecord(computedChart, qaByTab = {}, existingId = null) {
     const now = new Date().toISOString();
     return {
         id: existingId || `chart-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: "birth",
         input: computedChart.input,
         lagnaName: computedChart.ascendant.rashi.name,
         moonName: computedChart.planets.Moon.rashi.name,
         nakshatraName: computedChart.planets.Moon.nakshatra.name,
+        qaByTab,
+        createdAt: now,
+        updatedAt: now,
+    };
+}
+
+function makePalmRecord(reading, qaByTab = {}, existingId = null) {
+    const now = new Date().toISOString();
+    return {
+        id: existingId || `palm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: "palm",
+        input: reading.input,
+        thumbnailDataUrl: reading.thumbnailDataUrl || "",
+        overviewMeta: reading.overviewMeta || {},
+        domains: reading.domains || {},
         qaByTab,
         createdAt: now,
         updatedAt: now,
@@ -94,12 +117,15 @@ export default function App() {
     const [savedCharts, setSavedCharts] = useState([]);
     const [activeChartId, setActiveChartId] = useState(null);
     const [chart, setChart] = useState(null);
+    const [palmReading, setPalmReading] = useState(null);
     const [qaByTab, setQaByTab] = useState({});
+    const [banState, setBanState] = useState(() => readLocalBanFlag());
     const [pendingName, setPendingName] = useState("");
     const pendingChartRef = useRef(null);
     const isGuestRef = useRef(false);
     const userRef = useRef(null);
     const chartRef = useRef(null);
+    const palmRef = useRef(null);
 
     useEffect(() => {
         isGuestRef.current = isGuest;
@@ -113,11 +139,30 @@ export default function App() {
         chartRef.current = chart;
     }, [chart]);
 
+    useEffect(() => {
+        palmRef.current = palmReading;
+    }, [palmReading]);
+
+    // Check server-side IP ban on mount
+    useEffect(() => {
+        let cancelled = false;
+        checkServerBanStatus().then((serverBan) => {
+            if (!cancelled && serverBan?.banned) {
+                setLocalBanFlag(serverBan.reason);
+                setBanState(serverBan);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
     const navigate = useCallback((requestedView, { replace = false, scroll = true } = {}) => {
         const allowed = resolveAllowedView(requestedView, {
             isAuthenticated: Boolean(userRef.current),
             isGuest: isGuestRef.current,
             hasChart: Boolean(chartRef.current),
+            hasPalm: Boolean(palmRef.current),
             hasPending: Boolean(pendingChartRef.current),
         });
         setView(allowed);
@@ -159,6 +204,7 @@ export default function App() {
             isAuthenticated: false,
             isGuest: isGuestRef.current,
             hasChart: Boolean(chartRef.current),
+            hasPalm: Boolean(palmRef.current),
             hasPending: Boolean(pendingChartRef.current),
         });
         setView(allowed);
@@ -177,6 +223,20 @@ export default function App() {
                 isGuestRef.current = false;
 
                 const saved = await loadUserWorkspace(fbUser.uid);
+
+                // Account-level permanent ban enforcement (persists across all devices)
+                if (saved?.banned) {
+                    const acctBan = {
+                        banned: true,
+                        reason: saved.bannedReason || "Account banned for violating safety policies.",
+                        bannedAt: saved.bannedAt || null,
+                    };
+                    setLocalBanFlag(acctBan.reason);
+                    setBanState(acctBan);
+                    setAuthReady(true);
+                    return;
+                }
+
                 const nextProfile = {
                     name: saved?.profile?.name || fbUser.displayName || "",
                     gender: saved?.profile?.gender || "Male",
@@ -202,6 +262,7 @@ export default function App() {
                     isAuthenticated: true,
                     isGuest: false,
                     hasChart: Boolean(chartRef.current),
+                    hasPalm: Boolean(palmRef.current),
                     hasPending: Boolean(pendingChartRef.current),
                 });
                 setView(allowed);
@@ -213,6 +274,7 @@ export default function App() {
                     isAuthenticated: false,
                     isGuest: isGuestRef.current,
                     hasChart: Boolean(chartRef.current),
+                    hasPalm: Boolean(palmRef.current),
                     hasPending: Boolean(pendingChartRef.current),
                 });
                 setView(allowed);
@@ -276,8 +338,54 @@ export default function App() {
         navigate("dashboard", { replace: true });
     }, [navigate]);
 
-    // Open an existing saved chart instantly
+    // Handle NSFW / policy ban immediately (persists to Firestore account + local marker)
+    function handleBanned({ reason, bannedAt }) {
+        const record = {
+            banned: true,
+            reason: reason || "Inappropriate or NSFW content uploaded.",
+            bannedAt: bannedAt || new Date().toISOString(),
+        };
+        setLocalBanFlag(record.reason);
+        setBanState(record);
+        if (userRef.current && !isGuestRef.current) {
+            saveUserWorkspace(userRef.current.uid, {
+                banned: true,
+                bannedReason: record.reason,
+                bannedAt: record.bannedAt,
+            });
+        }
+    }
+
+    // Store completed right-palm reading & navigate to /palm
+    function handlePalmReadingReady(reading) {
+        const record = makePalmRecord(reading, {});
+        palmRef.current = record;
+        setPalmReading(record);
+        setQaByTab({});
+
+        if (!isGuestRef.current) {
+            setSavedCharts((prev) => {
+                const next = [record, ...prev];
+                persistIfSignedIn({ savedCharts: next });
+                return next;
+            });
+            setActiveChartId(record.id);
+        } else {
+            setActiveChartId(null);
+        }
+        navigate("palm");
+    }
+
+    // Open an existing saved birth chart OR palm reading instantly
     function handleOpenSavedChart(entry) {
+        if (entry.type === "palm") {
+            palmRef.current = entry;
+            setPalmReading(entry);
+            setActiveChartId(entry.id);
+            setQaByTab(entry.qaByTab || {});
+            navigate("palm");
+            return;
+        }
         const computed = calculateVedicChart(entry.input, new Date());
         chartRef.current = computed;
         setChart(computed);
@@ -294,8 +402,10 @@ export default function App() {
         });
         if (activeChartId === id) {
             chartRef.current = null;
+            palmRef.current = null;
             setActiveChartId(null);
             setChart(null);
+            setPalmReading(null);
             setQaByTab({});
         }
     }
@@ -392,9 +502,11 @@ export default function App() {
         userRef.current = null;
         isGuestRef.current = false;
         chartRef.current = null;
+        palmRef.current = null;
         setUser(null);
         setIsGuest(false);
         setChart(null);
+        setPalmReading(null);
         setActiveChartId(null);
         setSavedCharts([]);
         setQaByTab({});
@@ -406,6 +518,10 @@ export default function App() {
         isGuestRef.current = false;
         setIsGuest(false);
         navigate("auth");
+    }
+
+    if (banState?.banned) {
+        return <BannedView reason={banState.reason} bannedAt={banState.bannedAt} />;
     }
 
     if (!authReady) {
@@ -448,6 +564,8 @@ export default function App() {
                             initialProfile={profile}
                             savedChartsCount={savedCharts.length}
                             onGenerate={handleGenerate}
+                            onPalmReadingReady={handlePalmReadingReady}
+                            onBanned={handleBanned}
                             onSwitchToSignIn={handleSwitchToSignIn}
                             onOpenSettings={() => openSubView("settings")}
                             onOpenSavedCharts={isGuest ? undefined : () => openSubView("savedCharts")}
@@ -497,6 +615,30 @@ export default function App() {
                     </motion.div>
                 )}
 
+                {view === "palm" && palmReading && (
+                    <motion.div
+                        key="palm"
+                        className="flex-1 flex flex-col"
+                        initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={shouldReduceMotion ? undefined : { opacity: 0 }}
+                        transition={{ duration: 0.26 }}
+                    >
+                        <PalmDashboardView
+                            palmReading={palmReading}
+                            profile={profile}
+                            isGuest={isGuest}
+                            savedChartsCount={savedCharts.length}
+                            qaByTab={qaByTab}
+                            onUpdateQaByTab={handleUpdateQaByTab}
+                            onNewReading={handleNewChart}
+                            onOpenSettings={() => openSubView("settings")}
+                            onOpenSavedCharts={isGuest ? undefined : () => openSubView("savedCharts")}
+                            onSwitchToSignIn={handleSwitchToSignIn}
+                        />
+                    </motion.div>
+                )}
+
                 {view === "savedCharts" && !isGuest && user && (
                     <motion.div
                         key="savedCharts"
@@ -513,7 +655,15 @@ export default function App() {
                             onOpenChart={handleOpenSavedChart}
                             onDeleteChart={handleDeleteSavedChart}
                             onNewChart={handleNewChart}
-                            onBack={() => navigate(previousView === "dashboard" && chart ? "dashboard" : "intake")}
+                            onBack={() =>
+                                navigate(
+                                    previousView === "dashboard" && chart
+                                        ? "dashboard"
+                                        : previousView === "palm" && palmReading
+                                            ? "palm"
+                                            : "intake"
+                                )
+                            }
                         />
                     </motion.div>
                 )}

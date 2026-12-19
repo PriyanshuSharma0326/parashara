@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Plus, Trash2, Compass, Clock, MapPin, AlertCircle, X } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Compass, Clock, MapPin, AlertCircle, X, Hand } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { formatTime12Hour } from "@/lib/formatters";
 import { SectionWrapper } from "@/lib/MotionWrappers";
@@ -94,12 +94,22 @@ export default function SavedChartsView({
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {charts.map((entry) => {
                             const inp = entry.input || {};
+                            const isPalm = entry.type === "palm";
                             const isActive = entry.id === activeChartId;
                             const unknownTime = inp.birthTimeKnown === false;
                             const qaCount = Object.values(entry.qaByTab || {}).reduce(
                                 (sum, arr) => sum + (Array.isArray(arr) ? arr.filter((x) => !x.isLoading).length : 0),
                                 0
                             );
+                            const dateLabel = isPalm
+                                ? inp.capturedAt
+                                    ? new Date(inp.capturedAt).toLocaleDateString("en-IN", {
+                                          day: "2-digit",
+                                          month: "short",
+                                          year: "numeric",
+                                      })
+                                    : "Recent reading"
+                                : inp.date;
 
                             return (
                                 <article
@@ -111,16 +121,21 @@ export default function SavedChartsView({
                                     }`}
                                 >
                                     <div className="space-y-3">
-                                        <div className="flex items-start justify-between gap-2">
-                                            <div>
-                                                <h2 className="font-serif text-xl font-semibold text-[#EFECE6] leading-snug">
-                                                    {inp.name || "Untitled Chart"}
-                                                </h2>
-                                                <p className="mt-0.5 text-xs text-[#9BA0AD]">
-                                                    {inp.date}
-                                                    {inp.gender ? ` · ${inp.gender}` : ""}
-                                                </p>
-                                            </div>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span
+                                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wider ${
+                                                    isPalm
+                                                        ? "border-[#6CC49B]/45 bg-[#6CC49B]/12 text-[#88D1AC]"
+                                                        : "border-[#C9A45C]/45 bg-[#C9A45C]/12 text-[#E6CB8E]"
+                                                }`}
+                                            >
+                                                {isPalm ? (
+                                                    <Hand className="h-3 w-3" />
+                                                ) : (
+                                                    <Compass className="h-3 w-3" />
+                                                )}
+                                                {isPalm ? "Palm Reading" : "Birth Chart"}
+                                            </span>
                                             {isActive && (
                                                 <span className="shrink-0 rounded-full border border-[#C9A45C]/50 bg-[#C9A45C]/15 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-wider text-[#E6CB8E]">
                                                     Open
@@ -128,37 +143,83 @@ export default function SavedChartsView({
                                             )}
                                         </div>
 
-                                        <div className="space-y-1 text-xs text-[#B8BDC9]">
-                                            <p className="flex items-center gap-1.5">
-                                                <Clock className="h-3.5 w-3.5 text-[#C9A45C]" />
-                                                {unknownTime ? (
-                                                    <span className="inline-flex items-center gap-1 text-[#E5B08F]">
-                                                        <AlertCircle className="h-3 w-3" />
-                                                        Birth time unknown
-                                                    </span>
-                                                ) : (
-                                                    <span>{formatTime12Hour(inp.time)}</span>
-                                                )}
-                                            </p>
-                                            <p className="flex items-center gap-1.5 truncate">
-                                                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C9A45C]" />
-                                                <span className="truncate">{inp.cityName}</span>
-                                            </p>
-                                        </div>
-
-                                        <div className="flex flex-wrap gap-1.5 pt-1">
-                                            <span className="rounded border border-[#2C3140] bg-[#171A24] px-2 py-0.5 font-mono text-[10px] text-[#E6E3DC]">
-                                                {unknownTime ? `~${entry.lagnaName}` : entry.lagnaName} Lagna
-                                            </span>
-                                            <span className="rounded border border-[#2C3140] bg-[#171A24] px-2 py-0.5 font-mono text-[10px] text-[#C5C8D1]">
-                                                {entry.moonName} Moon
-                                            </span>
-                                            {qaCount > 0 && (
-                                                <span className="rounded border border-[#C9A45C]/35 bg-[#C9A45C]/10 px-2 py-0.5 font-mono text-[10px] text-[#E6CB8E]">
-                                                    {qaCount} Q&amp;A
-                                                </span>
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <h2 className="font-serif text-xl font-semibold text-[#EFECE6] leading-snug truncate">
+                                                    {inp.name || (isPalm ? "Palm Reading" : "Untitled Chart")}
+                                                </h2>
+                                                <p className="mt-0.5 text-xs text-[#9BA0AD]">
+                                                    {dateLabel}
+                                                    {inp.gender ? ` · ${inp.gender}` : ""}
+                                                </p>
+                                            </div>
+                                            {isPalm && entry.thumbnailDataUrl && (
+                                                <img
+                                                    src={entry.thumbnailDataUrl}
+                                                    alt="Right palm"
+                                                    className="h-12 w-12 shrink-0 rounded-lg border border-[#2C3140] object-cover"
+                                                />
                                             )}
                                         </div>
+
+                                        {isPalm ? (
+                                            <div className="space-y-1 text-xs text-[#B8BDC9]">
+                                                <p className="truncate">
+                                                    {entry.overviewMeta?.headline || "Verified right palm analysis"}
+                                                </p>
+                                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                                    {entry.overviewMeta?.handElement && (
+                                                        <span className="rounded border border-[#2C3140] bg-[#171A24] px-2 py-0.5 font-mono text-[10px] text-[#E6E3DC]">
+                                                            {entry.overviewMeta.handElement} Hand
+                                                        </span>
+                                                    )}
+                                                    {entry.overviewMeta?.dominantMount && (
+                                                        <span className="rounded border border-[#2C3140] bg-[#171A24] px-2 py-0.5 font-mono text-[10px] text-[#C5C8D1]">
+                                                            {entry.overviewMeta.dominantMount} Mount
+                                                        </span>
+                                                    )}
+                                                    {qaCount > 0 && (
+                                                        <span className="rounded border border-[#C9A45C]/35 bg-[#C9A45C]/10 px-2 py-0.5 font-mono text-[10px] text-[#E6CB8E]">
+                                                            {qaCount} Q&amp;A
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div className="space-y-1 text-xs text-[#B8BDC9]">
+                                                    <p className="flex items-center gap-1.5">
+                                                        <Clock className="h-3.5 w-3.5 text-[#C9A45C]" />
+                                                        {unknownTime ? (
+                                                            <span className="inline-flex items-center gap-1 text-[#E5B08F]">
+                                                                <AlertCircle className="h-3 w-3" />
+                                                                Birth time unknown
+                                                            </span>
+                                                        ) : (
+                                                            <span>{formatTime12Hour(inp.time)}</span>
+                                                        )}
+                                                    </p>
+                                                    <p className="flex items-center gap-1.5 truncate">
+                                                        <MapPin className="h-3.5 w-3.5 shrink-0 text-[#C9A45C]" />
+                                                        <span className="truncate">{inp.cityName}</span>
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                                    <span className="rounded border border-[#2C3140] bg-[#171A24] px-2 py-0.5 font-mono text-[10px] text-[#E6E3DC]">
+                                                        {unknownTime ? `~${entry.lagnaName}` : entry.lagnaName} Lagna
+                                                    </span>
+                                                    <span className="rounded border border-[#2C3140] bg-[#171A24] px-2 py-0.5 font-mono text-[10px] text-[#C5C8D1]">
+                                                        {entry.moonName} Moon
+                                                    </span>
+                                                    {qaCount > 0 && (
+                                                        <span className="rounded border border-[#C9A45C]/35 bg-[#C9A45C]/10 px-2 py-0.5 font-mono text-[10px] text-[#E6CB8E]">
+                                                            {qaCount} Q&amp;A
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </>
+                                        )}
                                     </div>
 
                                     <div className="mt-4 flex items-center gap-2 border-t border-[#222633] pt-3">
@@ -167,12 +228,12 @@ export default function SavedChartsView({
                                             onClick={() => onOpenChart(entry)}
                                             className="flex-1 rounded-lg bg-[#C9A45C] px-3 py-2 text-xs font-semibold text-[#0B0C10] hover:brightness-105 cursor-pointer"
                                         >
-                                            Open Chart
+                                            {isPalm ? "Open Reading" : "Open Chart"}
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => setPendingDelete(entry)}
-                                            aria-label={`Delete ${inp.name}'s chart`}
+                                            aria-label={`Delete ${inp.name || "saved"}'s ${isPalm ? "palm reading" : "chart"}`}
                                             className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#323748] bg-[#171A24] text-[#8D93A3] transition-colors hover:border-[#C95C5C]/50 hover:text-[#F2A7A7] cursor-pointer"
                                         >
                                             <Trash2 className="h-3.5 w-3.5" />
@@ -218,10 +279,11 @@ export default function SavedChartsView({
                                             id="delete-chart-title"
                                             className="font-serif text-xl font-semibold text-[#EFECE6]"
                                         >
-                                            Delete Saved Chart?
+                                            {pendingDelete.type === "palm" ? "Delete Palm Reading?" : "Delete Saved Chart?"}
                                         </h2>
                                         <p className="text-xs text-[#9BA0AD]">
-                                            {pendingDelete.input?.name || "Untitled Chart"} · {pendingDelete.input?.date}
+                                            {pendingDelete.input?.name || (pendingDelete.type === "palm" ? "Palm Reading" : "Untitled Chart")}
+                                            {pendingDelete.input?.date ? ` · ${pendingDelete.input.date}` : ""}
                                         </p>
                                     </div>
                                 </div>

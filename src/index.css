@@ -203,6 +203,12 @@ html[data-theme="light"] .bg-\[\#C95C5C\]\/12 { background-color: #FDECEC !impor
 html[data-theme="light"] .hover\:bg-\[\#C95C5C\]\/20:hover { background-color: #FAD8D8 !important; }
 html[data-theme="light"] .border-\[\#C95C5C\]\/45,
 html[data-theme="light"] .border-\[\#C95C5C\]\/55 { border-color: #D87C7C !important; }
+html[data-theme="light"] .bg-\[\#6CC49B\]\/12 { background-color: #E7F7EF !important; }
+html[data-theme="light"] .border-\[\#6CC49B\]\/45 { border-color: #6DB393 !important; }
+html[data-theme="light"] .bg-\[\#E08A54\]\/10,
+html[data-theme="light"] .bg-\[\#E08A54\]\/12 { background-color: #FDF2EA !important; }
+html[data-theme="light"] .border-\[\#E08A54\]\/45,
+html[data-theme="light"] .border-\[\#E08A54\]\/55 { border-color: #D88A56 !important; }
 html[data-theme="light"] .ring-offset-\[\#12141B\] { --tw-ring-offset-color: #FFFFFF !important; }
 
 html[data-theme="light"] .text-\[\#F7E5BA\],

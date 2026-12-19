@@ -94,6 +94,77 @@ function rephraseQuestion(raw) {
     return capitalized.endsWith("?") ? capitalized : `${capitalized}?`;
 }
 
+const CAREER_FIELDS_BY_PLANET = {
+    Sun: {
+        plain: "leadership, government/public policy, management, medicine, or owning your own venture",
+        astro: "authority, administration, governance, executive leadership, healthcare, or independent brand-building",
+    },
+    Moon: {
+        plain: "people-centered roles like healthcare, hospitality, HR, food/wellness, design, or counseling",
+        astro: "care, hospitality, consumer products, psychology, HR, travel, or public-facing creative work",
+    },
+    Mars: {
+        plain: "engineering, defense, sports, surgery, construction, real estate, or high-energy execution roles",
+        astro: "engineering, real estate, infrastructure, operations, athletics, emergency medicine, or technical strategy",
+    },
+    Mercury: {
+        plain: "software/tech, data & analytics, product, writing, marketing, consulting, or finance/trading",
+        astro: "software engineering, data science, communication, media, finance, analytics, law, or consulting",
+    },
+    Jupiter: {
+        plain: "education, advisory/consulting, finance, law, research, mentoring, or strategy",
+        astro: "teaching, higher education, legal/financial advisory, strategic consulting, publishing, or ethics/policy",
+    },
+    Venus: {
+        plain: "design, UI/UX, creative tech, media, branding, fintech/wealth, hospitality, or luxury goods",
+        astro: "design, arts, media, client relations, luxury/lifestyle brands, beauty/hospitality, or wealth management",
+    },
+    Saturn: {
+        plain: "systems engineering, analytics, operations, law/compliance, infrastructure, or long-term management",
+        astro: "systems architecture, operations, manufacturing, compliance, law, civil engineering, or enterprise tech",
+    },
+    Rahu: {
+        plain: "emerging tech (AI/crypto/web), digital media, global/remote companies, startups, or unconventional niches",
+        astro: "cutting-edge technology, AI/digital platforms, foreign/multinational firms, aviation, or disruptive startups",
+    },
+    Ketu: {
+        plain: "deep research, cybersecurity, backend/systems, diagnostics, healing, or niche specialist work",
+        astro: "research, debugging/security, spirituality/healing, hidden analytics, or highly specialized technical craft",
+    },
+};
+
+function buildCareerFieldsResponse(chart) {
+    const p = chart.planets;
+    const asc = chart.ascendant;
+    const h10 = chart.houseLords[9];
+    const l10Pos = p[h10.lord];
+    const d9Tenth = RASHIS[(asc.d9Rashi.index + 9) % 12];
+    const occupants10 = Object.values(p).filter((pl) => pl.house === 10 && pl.id !== "Asc");
+    const primaryLord = h10.lord;
+    const secondaryPlanet = occupants10[0]?.id ?? d9Tenth.lord;
+
+    const primaryFields = CAREER_FIELDS_BY_PLANET[primaryLord] ?? CAREER_FIELDS_BY_PLANET.Mercury;
+    const secondaryFields = secondaryPlanet !== primaryLord
+        ? CAREER_FIELDS_BY_PLANET[secondaryPlanet]
+        : null;
+
+    const blendPlain = secondaryFields
+        ? `Your chart points to two strong lanes: **${primaryFields.plain}** — blended with **${secondaryFields.plain}**. Roles where you combine both (rather than pure repetitive work) will feel the most natural and pay the best.`
+        : `Your strongest career lanes are **${primaryFields.plain}**. Look for roles with clear growth, real ownership, and room to master one valuable craft.`;
+
+    const occupantText = occupants10.length > 0
+        ? ` with **${occupants10.map((o) => o.id).join(", ")}** occupying House 10`
+        : "";
+
+    const answer = `Your **10th house in ${h10.sign.name}** is ruled by **${primaryLord}** (H${l10Pos.house}, ${l10Pos.dignity})${occupantText}, and your **D9 10th sign is ${d9Tenth.name}** (lord **${d9Tenth.lord}**). **${primaryLord}** favors *${primaryFields.astro}*${secondaryFields ? `, while **${secondaryPlanet}** adds *${secondaryFields.astro}*` : ""}. With **${h10.sign.name}** (${h10.sign.element} sign) at the top of your chart, careers built around practical, visible outcomes tend to compound strongest.`;
+
+    return {
+        plainExplanation: blendPlain,
+        answer,
+        citation: "Brihat Parashara Hora Shastra (Ch. 24, Dashama Bhava) & Jataka Parijata",
+    };
+}
+
 function detectTopic(qLower, activeTab) {
     if (/(sade\s*sati|dhaiya|saturn transit)/.test(qLower)) return "sade_sati";
     if (/(manglik|kuja\s*dosha)/.test(qLower)) return "manglik";
@@ -103,7 +174,7 @@ function detectTopic(qLower, activeTab) {
     if (/(relocat|move\s*abroad|foreign|settle|birthplace|property|house|home|family|mother|father|sibling)/.test(qLower)) {
         return "family";
     }
-    if (/(career|job|promotion|business|money|wealth|salary|income|startup|boss|switch|rich|finance)/.test(qLower)) {
+    if (/(career|job|promotion|business|money|wealth|salary|income|startup|boss|switch|rich|financ|earning|profession|company|raise|layoff|interview|\bfield\b|industr|domain|sector|stream|line\s*of\s*work)/.test(qLower)) {
         return "career";
     }
     if (/(health|stress|anxiety|energy|tired|sleep|burnout|disease|sick|wellness|vitality)/.test(qLower)) {
@@ -113,7 +184,7 @@ function detectTopic(qLower, activeTab) {
         return "spirituality";
     }
     if (/(yoga|dosha|raj\s*yoga|dhana\s*yoga|gajakesari|cancel)/.test(qLower)) return "yogas";
-    if (/(dasha|antardasha|mahadasha|next|when|future|lighter|clearer|turning\s*point|timing|upcoming)/.test(qLower)) {
+    if (/(dasha|antardasha|mahadasha|next|when|future|lighter|clearer|turning\s*point|timing|upcoming|timeline)/.test(qLower)) {
         return "timing";
     }
     if (/(strength|hidden|talent|pattern|repeat|stuck|intense|why)/.test(qLower)) return "overview";
@@ -216,27 +287,48 @@ export function answerUserQuestion(rawQuestion, activeTab, chart) {
         citation = "Brihat Parashara Hora Shastra (Ch. 24 & Ch. 7–8) & Phaladeepika (Ch. 10)";
     } else if (topic === "career") {
         const h10 = hl(10);
+        const h6 = hl(6);
         const h2 = hl(2);
         const h11 = hl(11);
         const l10Pos = p[h10.lord];
+        const l6Pos = p[h6.lord];
         const l11Pos = p[h11.lord];
         const careerWindows = findNextPeriodsForPlanets(chart.dasha, [h10.lord, h11.lord, h2.lord], 3, nowRef);
+        const jobWindows = findNextPeriodsForPlanets(chart.dasha, [h6.lord, h10.lord, "Mercury", h11.lord], 2, nowRef);
         const dhana = chart.yogas.find((y) => y.id === "dhana-yoga");
         const raj = chart.yogas.find((y) => y.id === "raj-yoga");
+        const nextAd = upcoming[0];
+        const nextAd2 = upcoming[1];
 
-        if (/leader|business|specialist|suit|best\s*role|job/.test(qLower)) {
-            plainExplanation =
-                `You do best when you have clear ownership over real outcomes rather than being micromanaged. Build your strengths in one high-value lane and combine it with good networks—that's how your income and respect grow fastest.`;
+        const isFieldQuery = /(\bfield\b|industr|domain|sector|stream|line\s*of\s*work|what\s*kind\s*of|which\s*(field|job|career|industry|domain|sector|stream|line)|best\s*(field|career|job|industry)|supportive.*career|career\s*option|career\s*path|what\s*should\s*i\s*(do|work|study|pursue))/.test(qLower);
+        const isJobTimingQuery = !isFieldQuery && (/(when|how\s*soon|timeline|month|year|date).*(job|work|role|switch|offer|hire|interview)|(next\s*job)|(change\s*job|switch\s*job)/.test(qLower));
+
+        if (isFieldQuery) {
+            const fieldsResp = buildCareerFieldsResponse(chart);
+            plainExplanation = fieldsResp.plainExplanation;
+            answer = fieldsResp.answer;
+            citation = fieldsResp.citation;
+        } else if (/next\s*\d+\s*year|3\s*year|this\s*year|near\s*term|short\s*term|202\d/.test(qLower)) {
+            const jupNote = tr?.jupiterGochar?.isFavorable
+                ? `transiting Jupiter in ${tr.positions.Jupiter.rashi.name} is actively supporting expansion`
+                : `transiting Jupiter in ${tr?.positions?.Jupiter?.rashi?.name ?? "your chart"} favors steady skill-building before bigger leaps`;
+            plainExplanation = `Over the next 1–3 years, your finances move in two clear steps: **${formatPeriodRange(activeAd)}** focuses on steady groundwork, and a noticeable shift arrives around **${nextAd ? formatMonthYear(nextAd.startDate) : "your next phase"}** (${formatPeriodRange(nextAd)}). Expect gradual compounding rather than overnight windfalls—keep fixed expenses lean and double down on your highest-paying skill.`;
+            answer = `Your 3-year wealth & work arc runs through **${activeMd?.lord ?? "—"} / ${activeAd?.lord ?? "—"}** (${formatPeriodRange(activeAd)}) into **${nextAd?.mahadashaLord ?? "—"}/${nextAd?.lord ?? "—"}** (${formatPeriodRange(nextAd)})${nextAd2 ? ` and **${nextAd2.mahadashaLord}/${nextAd2.lord}** (${formatPeriodRange(nextAd2)})` : ""}. Meanwhile, ${jupNote}. ${dhana ? `**Dhana Yoga** (${dhana.summary}) rewards disciplined saving and 2nd/11th house focus.` : `2nd lord **${h2.lord}** and 11th lord **${h11.lord}** favor income tied to measurable skill.`}`;
+        } else if (isJobTimingQuery) {
+            const firstJobW = jobWindows[0] ? formatPeriodRange(jobWindows[0]) : formatPeriodRange(nextAd);
+            const secondJobW = jobWindows[1] ? formatPeriodRange(jobWindows[1]) : (nextAd2 ? formatPeriodRange(nextAd2) : null);
+            plainExplanation = `Your strongest upcoming window for landing a new job or making a clean switch opens around **${firstJobW}**${secondJobW ? ` (with a follow-on opening in **${secondJobW}**)` : ""}. Right now (**${formatPeriodRange(activeAd)}**) is best used for updating your portfolio, targeting referrals, and interviewing selectively rather than rushing into a mismatch.`;
+            answer = `Job offers and role switches are governed by your **6th house of service (${h6.sign.name}, lord ${h6.lord} in H${l6Pos.house})** alongside your **10th lord ${h10.lord}** (H${l10Pos.house}) and **11th lord ${h11.lord}**. Your nearest job-change windows activate during ${jobWindows.length > 0 ? jobWindows.map((w) => `**${w.mahadashaLord}/${w.lord}** (${formatPeriodRange(w)})`).join(" and ") : `**${nextAd?.mahadashaLord ?? "—"}/${nextAd?.lord ?? "—"}** (${formatPeriodRange(nextAd)})`}.`;
+        } else if (/leader|business|specialist|suit|best\s*role|entrepreneur|startup|self[-\s]*employ/.test(qLower)) {
+            plainExplanation = `You do best when you have clear ownership over real outcomes rather than being micromanaged. Build your strengths in one high-value lane and combine it with good networks—that's how your income and respect grow fastest.`;
             answer = `Your 10th house in **${h10.sign.name}** ruled by **${h10.lord}** in H${l10Pos.house} [${l10Pos.dignity}] favors owning visible outcomes around ${HOUSE_NAMES[l10Pos.house].theme.toLowerCase()}. ${p.Sun.house === 10 || p.Sun.house === 1 || p.Mars.house === 10 ? "You carry natural autonomy for leadership or entrepreneurial ownership." : p.Saturn.house === 10 || p.Mercury.house === 10 ? "You thrive where deep domain authority and structured systems compound over time." : `Combine ${h10.lord}-style mastery with strong networks (11th lord ${h11.lord} in H${l11Pos.house}).`}`;
-        } else if (/why|pace|slow|stuck/.test(qLower)) {
-            plainExplanation =
-                `Career and money growth can feel slower right now because this chapter rewards patience and laying solid groundwork over quick wins. Stay focused on one or two high-impact bets rather than chasing every shiny option.`;
+        } else if (/why|pace|slow|stuck|delay|hard/.test(qLower)) {
+            plainExplanation = `Career and money growth can feel slower right now because this chapter rewards patience and laying solid groundwork over quick wins. Stay focused on one or two high-impact bets rather than chasing every shiny option.`;
             answer = `Financial and career pace right now is governed by **${activeMd?.lord ?? "—"} / ${activeAd?.lord ?? "—"}** (${formatPeriodRange(activeAd)}). ${p.Saturn.house === 10 || p.Saturn.aspectsHouses.includes(10) || p.Saturn.house === 11 ? "Saturn also oversees your Karma/Gains axis—trading fast early leaps for unusually durable compounding later." : `Your 10th lord ${h10.lord} [${l10Pos.dignity}] delivers best when focus stays concentrated rather than scattered.`}`;
         } else {
-            const firstW = careerWindows[0] ? formatPeriodRange(careerWindows[0]) : formatPeriodRange(upcoming[0]);
-            plainExplanation =
-                `Your next major career or income breakthrough lines up around **${firstW}**. That's when doors tend to open faster—making it a smart window to push for a promotion, switch roles, negotiate better pay, or launch something meaningful.`;
-            answer = `Your next high-signal career & wealth windows are ${careerWindows.length > 0 ? careerWindows.map((w) => `**${w.mahadashaLord}/${w.lord}** (${formatPeriodRange(w)})`).join(", ") : `**${upcoming[0]?.mahadashaLord}/${upcoming[0]?.lord}** (${formatPeriodRange(upcoming[0])})`}. ${dhana ? `**Dhana Yoga** is present (${dhana.summary})` : "Income grows steadily through skill leverage."} ${raj ? `**Raj Yoga** also supports upward status shifts when its lords activate.` : ""}`;
+            const firstW = careerWindows[0] ? formatPeriodRange(careerWindows[0]) : formatPeriodRange(nextAd);
+            plainExplanation = `Your next major career or income breakthrough lines up around **${firstW}**. That's when doors tend to open faster—making it a smart window to push for a promotion, switch roles, negotiate better pay, or launch something meaningful.`;
+            answer = `Your next high-signal career & wealth windows are ${careerWindows.length > 0 ? careerWindows.map((w) => `**${w.mahadashaLord}/${w.lord}** (${formatPeriodRange(w)})`).join(", ") : `**${nextAd?.mahadashaLord}/${nextAd?.lord}** (${formatPeriodRange(nextAd)})`}. ${dhana ? `**Dhana Yoga** is present (${dhana.summary})` : "Income grows steadily through skill leverage."} ${raj ? `**Raj Yoga** also supports upward status shifts when its lords activate.` : ""}`;
         }
         citation = "Brihat Parashara Hora Shastra (Ch. 24 & Ch. 41)";
     } else if (topic === "health") {
@@ -373,30 +465,103 @@ export function answerUserQuestion(rawQuestion, activeTab, chart) {
 }
 
 /**
- * Generates a context-aware follow-up answer linked to a parent question thread.
+ * Generates a context-aware follow-up answer linked to a parent question thread,
+ * ensuring it never repeats the parent or previous follow-up answers verbatim.
  */
 export function answerFollowUpQuestion(rawFollowUp, parentEntry, activeTab, chart) {
     const qLower = rawFollowUp.trim().toLowerCase();
-    const base = answerUserQuestion(rawFollowUp, activeTab, chart);
+    const nowRef = chart.transits?.date ?? new Date();
+    const md = chart.dasha.currentMahadasha;
+    const ad = chart.dasha.currentAntardasha;
+    const upcoming = getUpcomingAntardashas(chart.dasha, 3, nowRef);
+    const nextAd = upcoming[0];
+    const nextAd2 = upcoming[1];
+    const nextDate = nextAd ? formatMonthYear(nextAd.startDate) : "your next chapter";
+    const nextRange = nextAd ? formatPeriodRange(nextAd) : "your next sub-period";
+    const nextRange2 = nextAd2 ? formatPeriodRange(nextAd2) : null;
     const parentText = (parentEntry?.rephrasedQuestion || "").toLowerCase();
+    const tr = chart.transits;
 
-    // If follow-up is short/pronoun-based like "what should I do?", "why?", "how to handle that?", enrich it using parent context
-    if (/^(what should i do|how can i|how to|any advice|tips|remed|what next|and after that|elaborate|tell me more|explain more|why so|why is that)/.test(qLower)) {
-        const md = chart.dasha.currentMahadasha;
-        const ad = chart.dasha.currentAntardasha;
-        const upcoming = getUpcomingAntardashas(chart.dasha, 2, chart.transits?.date ?? new Date());
-        const nextDate = upcoming[0] ? formatMonthYear(upcoming[0].startDate) : "your next chapter";
+    // 0. Check for career field / industry / domain follow-ups directly (even 2-word ones like "What field?")
+    if (/(\bfield\b|industr|domain|sector|stream|line\s*of\s*work|which\s*type|what\s*type|what\s*kind)/.test(qLower)) {
+        if (/career|job|work|money|wealth|business|breakthrough/.test(parentText) || activeTab === "career") {
+            const fieldsResp = buildCareerFieldsResponse(chart);
+            return {
+                id: `fu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                rephrasedQuestion: rephraseQuestion(rawFollowUp),
+                ...fieldsResp,
+                askedAt: new Date(),
+            };
+        }
+    }
+
+    // 1. Check for "too far / sooner / earlier / right now / nearer" follow-ups
+    if (/(too\s*far|sooner|earlier|nearer|closer|right\s*now|before\s*that|what\s*about\s*now|anything\s*soon|short\s*term|next\s*few\s*month|this\s*year)/.test(qLower)) {
+        const jupNote = tr?.jupiterGochar?.isFavorable
+            ? `transiting Jupiter in ${tr.positions.Jupiter.rashi.name} is already giving helpful momentum right now`
+            : `transiting Jupiter in ${tr?.positions?.Jupiter?.rashi?.name ?? "its current sign"} works best for quiet prep and positioning`;
+        const plainExplanation = `Fair point—if that main peak feels far away, your **nearest stepping-stone window** is **${nextRange}**${nextRange2 ? ` (followed by **${nextRange2}**)` : ""}. You don't have to wait passively until later: use **${formatPeriodRange(ad)}** to prepare, and look for real movement when the sub-period shifts in **${nextDate}**.`;
+        const answer = `Near-term stepping stones for **${parentEntry?.rephrasedQuestion || "your question"}**: your active **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** Antardasha ends **${nextDate}**, handing over to **${nextAd?.mahadashaLord ?? "—"}/${nextAd?.lord ?? "—"}** (${nextRange})${nextRange2 ? ` and then **${nextAd2?.mahadashaLord ?? "—"}/${nextAd2?.lord ?? "—"}** (${nextRange2})` : ""}. On the transit front, ${jupNote}.`;
+        return {
+            id: `fu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            rephrasedQuestion: rephraseQuestion(rawFollowUp),
+            plainExplanation,
+            answer,
+            citation: "Brihat Parashara Hora Shastra (Ch. 46, Antardasha) & Gochar",
+            askedAt: new Date(),
+        };
+    }
+
+    // 2. Check for "why / how / what should I do / tips / elaborate" follow-ups
+    if (/(what should i do|how can i|how to|any advice|tips|remed|what next|and after that|elaborate|tell me more|explain more|why so|why is that|\bwhy\b|\bhow\b)/.test(qLower)) {
+        let plainExplanation = "";
+        let answer = "";
 
         if (/relationship|marry|love|partner|dating/.test(parentText)) {
-            base.plainExplanation = `Keep things simple and honest right now: invest in people whose actions match their words, don't force rushed commitments, and stay open to meaningful connections picking up around **${nextDate}**.`;
-            base.answer = `Following up on **${parentEntry.rephrasedQuestion}**: honor the pacing of your active **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** chapter (${formatPeriodRange(ad)}). Watch **${upcoming[0]?.lord ?? "your next sub-period"}** starting **${nextDate}** for clearer momentum around affection and long-term alignment.`;
-        } else if (/career|job|money|wealth|business/.test(parentText)) {
-            base.plainExplanation = `Focus on compounding one high-value skill instead of splitting attention too thin. Use this chapter to build proof of work and relationships—your stronger payoff window opens around **${nextDate}**.`;
-            base.answer = `Following up on **${parentEntry.rephrasedQuestion}**: your active **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** period rewards steady execution and preparation, with your next major directional shift arriving when **${upcoming[0]?.lord ?? "the next lord"}** begins in **${nextDate}**.`;
+            plainExplanation = `Keep things simple and honest right now: invest in people whose actions match their words, don't force rushed commitments, and stay open to meaningful connections picking up around **${nextDate}**.`;
+            answer = `Following up on **${parentEntry.rephrasedQuestion}**: honor the pacing of your active **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** chapter (${formatPeriodRange(ad)}). Watch **${nextAd?.lord ?? "your next sub-period"}** starting **${nextDate}** for clearer momentum around affection and long-term alignment.`;
+        } else if (/career|job|money|wealth|business|timeline/.test(parentText)) {
+            plainExplanation = `Focus on compounding one high-value skill instead of splitting attention too thin. Use **${formatPeriodRange(ad)}** to build visible proof of work and relationships—your next tangible shift opens around **${nextDate}**.`;
+            answer = `Following up on **${parentEntry.rephrasedQuestion}**: your active **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** period rewards steady execution and preparation, with your next directional shift arriving when **${nextAd?.lord ?? "the next lord"}** begins in **${nextDate}** (${nextRange}).`;
         } else {
-            base.plainExplanation = `Take one steady, practical step at a time instead of trying to solve everything overnight. Your current phase is about clearing noise; a noticeably fresher chapter starts around **${nextDate}**.`;
-            base.answer = `Following up on **${parentEntry.rephrasedQuestion}**: during **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** (${formatPeriodRange(ad)}), focus on consistent routines and let upcoming **${upcoming[0]?.lord ?? "Antardasha"}** (**${nextDate}**) reshape priorities naturally.`;
+            plainExplanation = `Take one steady, practical step at a time instead of trying to solve everything overnight. Your current phase is about clearing noise; a noticeably fresher chapter starts around **${nextDate}**.`;
+            answer = `Following up on **${parentEntry.rephrasedQuestion}**: during **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** (${formatPeriodRange(ad)}), focus on consistent routines and let upcoming **${nextAd?.lord ?? "Antardasha"}** (**${nextDate}**) reshape priorities naturally.`;
         }
+
+        return {
+            id: `fu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            rephrasedQuestion: rephraseQuestion(rawFollowUp),
+            plainExplanation,
+            answer,
+            citation: parentEntry?.citation || "Brihat Parashara Hora Shastra",
+            askedAt: new Date(),
+        };
+    }
+
+    // 3. Otherwise evaluate normally—and guarantee it never duplicates parent or prior follow-ups
+    const base = answerUserQuestion(rawFollowUp, activeTab, chart);
+    const existingTexts = new Set([
+        parentEntry?.plainExplanation,
+        ...(parentEntry?.followUps || []).map((f) => f.plainExplanation),
+    ]);
+
+    if (existingTexts.has(base.plainExplanation)) {
+        const nextHouseTheme = nextAd ? HOUSE_NAMES[chart.planets[nextAd.lord].house].theme.toLowerCase() : "fresh priorities";
+        const d9Lagna = chart.ascendant.d9Rashi.name;
+        const moonNak = chart.planets.Moon.nakshatra.name;
+        const fallbackAngles = [
+            {
+                plainExplanation: `Looking one layer deeper: right now (**${formatPeriodRange(ad)}**) sets the foundation, while the next shift in **${nextDate}** (**${nextRange}**) pivots life toward **${nextHouseTheme}**. Focus on what you can control this month so you're ready when that door opens.`,
+                answer: `Additional timing context for **${parentEntry?.rephrasedQuestion || activeTab}**: after **${md?.lord ?? "—"} / ${ad?.lord ?? "—"}** concludes in **${nextDate}**, **${nextAd?.mahadashaLord ?? "—"}/${nextAd?.lord ?? "—"}** (${nextRange}) activates House **${nextAd ? chart.planets[nextAd.lord].house : "—"}** (${nextHouseTheme})${nextRange2 ? `, followed by **${nextAd2?.mahadashaLord ?? "—"}/${nextAd2?.lord ?? "—"}** (${nextRange2})` : ""}.`,
+            },
+            {
+                plainExplanation: `Because this is a rule-based Shastra engine running locally in your browser (without a live AI API), I can give the clearest answer when you specify what you're looking for—such as **best field/industry**, **near-term timing**, **partner traits**, or **why things feel slow**.`,
+                answer: `From your **D9 Navamsha (${d9Lagna} Lagna)** and **${moonNak} Nakshatra** (${chart.planets.Moon.nakshatra.quality.toLowerCase()}), your chart favors deliberate choices backed by patience. Try asking a specific angle (e.g., *"Which field suits me?"*, *"What about the next 2 years?"*, or *"Why is this delayed?"*) for a targeted reading.`,
+            },
+        ];
+        const picked = fallbackAngles.find((opt) => !existingTexts.has(opt.plainExplanation)) ?? fallbackAngles[fallbackAngles.length - 1];
+        base.plainExplanation = picked.plainExplanation;
+        base.answer = picked.answer;
     }
 
     return {

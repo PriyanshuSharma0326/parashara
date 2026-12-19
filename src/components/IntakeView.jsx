@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect } from "react";
-import { MapPin, SlidersHorizontal, Calendar, Clock, Loader2, LogIn, LogOut, Settings, FolderHeart, UserCheck, RotateCcw, X } from "lucide-react";
+import { MapPin, SlidersHorizontal, Calendar, Clock, Loader2, LogIn, LogOut, Settings, FolderHeart, UserCheck, RotateCcw, X, Compass, Hand } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { COMMON_TIMEZONES, searchCities } from "@/constants/cities";
 import { isValidTimezone } from "@/engine/timezone";
 import { resolveTimezoneForCoordinates, searchLocationsOnline } from "@/lib/geocoding";
 import ParasharaLogo from "@/components/ParasharaLogo";
+import PalmIntakeCard from "@/components/PalmIntakeCard";
 import DatePicker from "@/components/DatePicker";
 import TimeSelect from "@/components/TimeSelect";
 import Tooltip from "@/components/Tooltip";
@@ -38,6 +39,8 @@ function to24HourString(hour12Str, minuteStr, period) {
 
 export default function IntakeView({
     onGenerate,
+    onPalmReadingReady,
+    onBanned,
     isGuest = true,
     initialProfile = null,
     savedChartsCount = 0,
@@ -46,6 +49,7 @@ export default function IntakeView({
     onOpenSavedCharts,
     onSignOut,
 }) {
+    const [readingMode, setReadingMode] = useState("birth"); // "birth" | "palm"
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const shouldReduceMotion = useReducedMotion();
 
@@ -323,9 +327,54 @@ export default function IntakeView({
                 <p className="mx-auto mt-3 max-w-lg text-sm sm:text-base leading-relaxed text-[#9BA0AD]">
                     Classical Vedic astrology built for real clarity—understand why the present feels the way it does and what unfolds next.
                 </p>
+
+                {/* Birth Chart vs. Palm Reading Toggle */}
+                <div
+                    role="tablist"
+                    aria-label="Choose reading type"
+                    className="mx-auto mt-6 inline-grid grid-cols-2 gap-1 rounded-xl border border-[#2A2F3E] bg-[#12141B] p-1 shadow-lg shadow-black/20"
+                >
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={readingMode === "birth"}
+                        onClick={() => setReadingMode("birth")}
+                        className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 sm:px-5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                            readingMode === "birth"
+                                ? "bg-[#C9A45C] text-[#0B0C10] font-semibold"
+                                : "text-[#9BA0AD] hover:text-[#EFECE6]"
+                        }`}
+                    >
+                        <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Birth Chart</span>
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={readingMode === "palm"}
+                        onClick={() => setReadingMode("palm")}
+                        className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 sm:px-5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                            readingMode === "palm"
+                                ? "bg-[#C9A45C] text-[#0B0C10] font-semibold"
+                                : "text-[#9BA0AD] hover:text-[#EFECE6]"
+                        }`}
+                    >
+                        <Hand className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>Palm Reading</span>
+                    </button>
+                </div>
             </SectionWrapper>
 
             <SectionWrapper delay={0.08} className="w-full space-y-4">
+                {readingMode === "palm" ? (
+                    <PalmIntakeCard
+                        isGuest={isGuest}
+                        initialProfile={initialProfile}
+                        onSwitchToSignIn={onSwitchToSignIn}
+                        onReadingReady={onPalmReadingReady}
+                        onBanned={onBanned}
+                    />
+                ) : (
                 <form
                     onSubmit={handleSubmit}
                     className="rounded-2xl border border-[#262A37] bg-[#12141B]/95 p-6 sm:p-8 shadow-2xl shadow-black/40"
@@ -695,9 +744,12 @@ export default function IntakeView({
                         </button>
                     </div>
                 </form>
+                )}
 
                 <p className="text-center font-mono text-[10.5px] text-[#6E7485]">
-                    VSOP87 Ephemeris · Lahiri Chitrapaksha · Classical Shastra
+                    {readingMode === "palm"
+                        ? "Hast Rekha Shastra · Palm Verification · Gemini Vision"
+                        : "VSOP87 Ephemeris · Lahiri Chitrapaksha · Classical Shastra"}
                 </p>
             </SectionWrapper>
 

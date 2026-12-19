@@ -12,7 +12,7 @@ import {
     LogIn,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { answerUserQuestion, answerFollowUpQuestion } from "@/shastra/qaEngine";
+import { askShastraAi, askShastraFollowUpAi } from "@/lib/geminiService";
 import ParasharaLogo from "@/components/ParasharaLogo";
 import KundliChart from "@/components/KundliChart";
 import PlanetaryTable from "@/components/PlanetaryTable";
@@ -103,8 +103,8 @@ export default function DashboardView({
         return () => document.removeEventListener("mousedown", handleOutside);
     }, [mobileTabsOpen]);
 
-    // Ask question with authentic thinking/loading state
-    function handleAskQuestion(rawQuestion) {
+    // Ask question via Gemini AI (/api/ask) with automatic local Shastra fallback
+    async function handleAskQuestion(rawQuestion) {
         const cleaned = rawQuestion.trim();
         if (!cleaned) return;
         const rephrased = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
@@ -126,19 +126,23 @@ export default function DashboardView({
         }));
         setScrollSignal((n) => n + 1);
 
-        setTimeout(() => {
-            const answered = answerUserQuestion(cleaned, targetTab, chart);
-            onUpdateQaByTab((prev) => ({
-                ...prev,
-                [targetTab]: (prev[targetTab] ?? []).map((item) =>
-                    item.id === placeholderId ? { ...answered, id: placeholderId, isLoading: false } : item
-                ),
-            }));
-        }, 1250);
+        const startedAt = Date.now();
+        const answered = await askShastraAi(cleaned, targetTab, chart);
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 650) {
+            await new Promise((resolve) => setTimeout(resolve, 650 - elapsed));
+        }
+
+        onUpdateQaByTab((prev) => ({
+            ...prev,
+            [targetTab]: (prev[targetTab] ?? []).map((item) =>
+                item.id === placeholderId ? { ...answered, id: placeholderId, isLoading: false } : item
+            ),
+        }));
     }
 
-    // Inline follow-up question inside an existing Q&A thread
-    function handleFollowUp(tabId, parentId, rawFollowUp) {
+    // Inline follow-up question inside an existing Q&A thread (Gemini AI + local fallback)
+    async function handleFollowUp(tabId, parentId, rawFollowUp) {
         const cleaned = rawFollowUp.trim();
         if (!cleaned) return;
         const rephrased = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
@@ -161,22 +165,26 @@ export default function DashboardView({
             ),
         }));
 
-        setTimeout(() => {
-            const answeredFu = answerFollowUpQuestion(cleaned, parentEntry, tabId, chart);
-            onUpdateQaByTab((prev) => ({
-                ...prev,
-                [tabId]: (prev[tabId] ?? []).map((item) =>
-                    item.id === parentId
-                        ? {
-                              ...item,
-                              followUps: (item.followUps ?? []).map((fu) =>
-                                  fu.id === fuId ? { ...answeredFu, id: fuId, isLoading: false } : fu
-                              ),
-                          }
-                        : item
-                ),
-            }));
-        }, 950);
+        const startedAt = Date.now();
+        const answeredFu = await askShastraFollowUpAi(cleaned, parentEntry, tabId, chart);
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 550) {
+            await new Promise((resolve) => setTimeout(resolve, 550 - elapsed));
+        }
+
+        onUpdateQaByTab((prev) => ({
+            ...prev,
+            [tabId]: (prev[tabId] ?? []).map((item) =>
+                item.id === parentId
+                    ? {
+                          ...item,
+                          followUps: (item.followUps ?? []).map((fu) =>
+                              fu.id === fuId ? { ...answeredFu, id: fuId, isLoading: false } : fu
+                          ),
+                      }
+                    : item
+            ),
+        }));
     }
 
     function handleRemoveQa(tabId, qaId) {
