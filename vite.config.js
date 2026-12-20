@@ -76,6 +76,7 @@ function geminiDevMiddleware(env) {
             mountDevApiRoute(server, "/api/ask", "./api/ask.js", env, "POST");
             mountDevApiRoute(server, "/api/palm", "./api/palm.js", env, "POST");
             mountDevApiRoute(server, "/api/ban-status", "./api/ban-status.js", env, "GET");
+            mountDevApiRoute(server, "/api/locations", "./api/locations.js", env, "GET");
         },
     };
 }

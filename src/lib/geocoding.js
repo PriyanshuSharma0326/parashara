@@ -134,6 +134,20 @@ export async function searchLocationsOnline(query, signal) {
         return { results: offlineMatches, mode: "offline" };
     }
 
+    // 1. Try same-origin /api/locations proxy first (bypasses browser Shields/CORS in production)
+    try {
+        const proxyRes = await fetch(`/api/locations?q=${encodeURIComponent(q)}`, { signal });
+        if (proxyRes.ok) {
+            const proxyData = await proxyRes.json();
+            if (Array.isArray(proxyData?.results) && proxyData.results.length > 0) {
+                return { results: proxyData.results, mode: "online" };
+            }
+        }
+    } catch (err) {
+        if (err?.name === "AbortError") throw err;
+    }
+
+    // 2. Direct client-side fallback
     try {
         const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=20&language=en&format=json`;
         const omRes = await fetch(omUrl, { signal });
